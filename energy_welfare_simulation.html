@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>정전 피해 시뮬레이션 — 에너지 복지 관점의 전력망 노후화</title>
+<style>
+  :root{
+    --bg:#0f1720;
+    --panel:#182430;
+    --panel-2:#1f2e3c;
+    --line:#2b3a48;
+    --amber:#f0a83c;
+    --teal:#4fd1c5;
+    --grey:#6b7a89;
+    --text:#e8edf2;
+    --muted:#93a3b3;
+    --danger:#e8664f;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:'IBM Plex Sans','Pretendard',-apple-system,sans-serif;
+    padding:32px 20px 60px;
+  }
+  .wrap{max-width:920px;margin:0 auto;}
+  .eyebrow{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:12px;
+    letter-spacing:.14em;
+    color:var(--amber);
+    text-transform:uppercase;
+    margin-bottom:8px;
+  }
+  h1{
+    font-size:26px;
+    line-height:1.35;
+    margin:0 0 6px;
+    font-weight:700;
+  }
+  .sub{color:var(--muted);font-size:14px;margin-bottom:28px;line-height:1.6;}
+  .grid{
+    display:grid;
+    grid-template-columns: 300px 1fr;
+    gap:20px;
+  }
+  @media (max-width:760px){ .grid{grid-template-columns:1fr;} }
+
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:20px;
+  }
+  .panel h2{
+    font-size:13px;
+    text-transform:uppercase;
+    letter-spacing:.08em;
+    color:var(--muted);
+    margin:0 0 16px;
+    font-weight:600;
+  }
+  .field{margin-bottom:16px;}
+  .field label{
+    display:flex;
+    justify-content:space-between;
+    font-size:13px;
+    margin-bottom:6px;
+    color:var(--text);
+  }
+  .field label span.val{
+    font-family:'IBM Plex Mono',monospace;
+    color:var(--amber);
+  }
+  input[type=range]{
+    width:100%;
+    accent-color:var(--amber);
+  }
+  .hint{font-size:11.5px;color:var(--grey);margin-top:4px;line-height:1.5;}
+
+  button.run{
+    width:100%;
+    padding:12px;
+    background:var(--amber);
+    color:#1a1206;
+    border:none;
+    border-radius:8px;
+    font-weight:700;
+    font-size:14px;
+    cursor:pointer;
+    margin-top:6px;
+    transition:transform .1s ease;
+  }
+  button.run:active{transform:scale(.98);}
+
+  .stat-row{
+    display:flex;
+    gap:12px;
+    margin-bottom:20px;
+    flex-wrap:wrap;
+  }
+  .stat{
+    flex:1;
+    min-width:130px;
+    background:var(--panel-2);
+    border:1px solid var(--line);
+    border-radius:8px;
+    padding:14px;
+  }
+  .stat .label{font-size:11.5px;color:var(--muted);margin-bottom:6px;}
+  .stat .num{font-family:'IBM Plex Mono',monospace;font-size:22px;font-weight:700;}
+  .stat.exp .num{color:var(--teal);}
+  .stat.ctrl .num{color:var(--danger);}
+
+  .barblock{margin-bottom:22px;}
+  .barblock h3{font-size:13px;color:var(--muted);margin:0 0 10px;font-weight:600;}
+  .bar-row{display:flex;align-items:center;gap:10px;margin-bottom:8px;}
+  .bar-row .name{width:110px;font-size:12.5px;color:var(--text);flex-shrink:0;}
+  .bar-track{flex:1;background:var(--panel-2);border-radius:5px;height:18px;position:relative;overflow:hidden;}
+  .bar-fill{height:100%;border-radius:5px;transition:width .5s ease;}
+  .bar-fill.exp{background:var(--teal);}
+  .bar-fill.ctrl{background:var(--danger);}
+  .bar-num{width:44px;text-align:right;font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--muted);flex-shrink:0;}
+
+  .log{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:11.5px;
+    color:var(--grey);
+    border-top:1px solid var(--line);
+    padding-top:14px;
+    margin-top:6px;
+    line-height:1.7;
+  }
+  .footnote{
+    margin-top:28px;
+    font-size:12px;
+    color:var(--grey);
+    line-height:1.7;
+    border-top:1px solid var(--line);
+    padding-top:16px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="eyebrow">실험법 · 시뮬레이션</div>
+  <h1>정전 발생 시, 정보·지원 제공 여부가<br>에너지 취약계층 피해에 미치는 영향</h1>
+  <div class="sub">
+    가상의 가구 표본을 <b>실험집단(정전 대응 정보·지원을 실제로 제공)</b>과
+    <b>통제집단(제공하지 않음)</b>으로 나누어, 동일 조건(정전 지속시간·지역·소득)에서
+    예상 피해 지수를 비교합니다. 지역별 에너지빈곤율, 고령층 바우처 미사용률(75.6%) 등은
+    실제 통계를 근사값으로 반영했습니다.
+  </div>
+
+  <div class="grid">
+    <div class="panel">
+      <h2>시뮬레이션 조건</h2>
+
+      <div class="field">
+        <label>가구 수 <span class="val" id="vN">1000</span></label>
+        <input type="range" id="n" min="100" max="5000" step="100" value="1000">
+      </div>
+
+      <div class="field">
+        <label>정전 지속 시간(시간) <span class="val" id="vH">6</span></label>
+        <input type="range" id="hours" min="1" max="24" step="1" value="6">
+      </div>
+
+      <div class="field">
+        <label>농촌 가구 비율 <span class="val" id="vRural">30%</span></label>
+        <input type="range" id="rural" min="0" max="100" step="5" value="30">
+        <div class="hint" style="color:var(--teal)">도시 에너지빈곤율 ≈5.5%, 농촌 ≈13.5%를 각각 적용 (실제 통계 근거)</div>
+      </div>
+
+      <div class="field">
+        <label>고령가구 비율 <span class="val" id="vElder">20%</span></label>
+        <input type="range" id="elder" min="0" max="60" step="5" value="20">
+        <div class="hint" style="color:var(--teal)">통제집단 고령가구 이용률 24.4%(=미사용률 75.6%)는 실제 통계 근거</div>
+      </div>
+
+      <div class="field">
+        <label>실험집단 정보 제공 후 이용률 <span class="val" id="vUse">85%</span></label>
+        <input type="range" id="uptake" min="30" max="100" step="5" value="85">
+        <div class="hint">적극적 정보 제공·안내가 실제 행동으로 이어지는 비율 (임의 가정값)</div>
+      </div>
+
+      <div class="field">
+        <label>반복 횟수 <span class="val" id="vReps">10</span></label>
+        <input type="range" id="reps" min="1" max="30" step="1" value="10">
+        <div class="hint">같은 조건을 여러 번 반복 실행해 평균을 냄 (재현성 확보)</div>
+      </div>
+
+      <button class="run" onclick="runSim()">시뮬레이션 실행</button>
+      <div class="log" id="log">아직 실행 전입니다.</div>
+
+      <div class="hint" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px;">
+        <b style="color:var(--text)">파란 글씨</b> = 실제 통계 근거 (에너지빈곤율, 바우처 미사용률)<br>
+        <b style="color:var(--text)">그 외 계수</b> = 시뮬레이션을 위해 임의로 설정한 가정값
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>결과</h2>
+      <div class="stat-row">
+        <div class="stat exp">
+          <div class="label">실험집단 평균 피해지수</div>
+          <div class="num" id="expAvg">–</div>
+        </div>
+        <div class="stat ctrl">
+          <div class="label">통제집단 평균 피해지수</div>
+          <div class="num" id="ctrlAvg">–</div>
+        </div>
+        <div class="stat">
+          <div class="label">피해 감소율</div>
+          <div class="num" id="reduction" style="color:var(--amber)">–</div>
+        </div>
+      </div>
+
+      <div class="barblock">
+        <h3>도시 vs 농촌 (평균 피해지수)</h3>
+        <div id="regionBars"></div>
+      </div>
+
+      <div class="barblock">
+        <h3>고령가구 vs 일반가구 (평균 피해지수)</h3>
+        <div id="ageBars"></div>
+      </div>
+
+      <div class="footnote">
+        피해지수는 0~100 척도의 상대값이며, 정전 지속시간·에너지빈곤 여부·지원 실제 이용 여부를
+        바탕으로 산정한 시뮬레이션 결과입니다. 실제 가구 데이터가 아닌 모의 실험값이므로
+        해석 시 한계를 함께 고려해야 합니다.
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+['n','hours','rural','elder','uptake','reps'].forEach(id=>{
+  $(id).addEventListener('input', syncLabels);
+});
+function syncLabels(){
+  $('vN').textContent = $('n').value;
+  $('vH').textContent = $('hours').value;
+  $('vRural').textContent = $('rural').value + '%';
+  $('vElder').textContent = $('elder').value + '%';
+  $('vUse').textContent = $('uptake').value + '%';
+  $('vReps').textContent = $('reps').value;
+}
+syncLabels();
+
+function rand(){ return Math.random(); }
+
+function makeHousehold(pRural, pElder){
+  const rural = rand() < pRural;
+  const elderly = rand() < pElder;
+  const povertyRate = rural ? 0.135 : 0.055; // 농촌 12~15%, 도시 5~6% 근사
+  const energyPoor = rand() < povertyRate;
+  return {rural, elderly, energyPoor};
+}
+
+function damageIndex(hh, hours, group, uptakeRate){
+  let base = hours * 3; // 지속시간 기본 피해
+  if(hh.energyPoor) base += 20; // 대체수단 부족
+  if(hh.energyPoor && hh.elderly) base += 10; // 건강·이동성 취약
+
+  // 지원 실제 이용 확률
+  let useProb;
+  if(group === 'exp'){
+    useProb = hh.elderly ? uptakeRate * 0.7 : uptakeRate; // 고령층은 정보 줘도 이용률 다소 낮음
+  } else {
+    // 통제집단: 별도 안내 없음. 고령층은 실제 통계상 미사용률 75.6% -> 이용률 24.4%
+    useProb = hh.elderly ? 0.244 : 0.45;
+  }
+
+  const used = rand() < useProb;
+  if(used) base *= 0.6; // 실질 지원 이용 시 피해 40% 경감
+
+  base += (rand()-0.5) * 10; // 무작위 오차 반영
+  return Math.max(0, Math.min(100, base));
+}
+
+let runCount = 0;
+
+function runOnce(n, hours, pRural, pElder, uptakeRate){
+  let households = [];
+  for(let i=0;i<n;i++) households.push(makeHousehold(pRural, pElder));
+
+  let sums = {
+    exp:{total:0,count:0, urban:0,urbanC:0, rural:0,ruralC:0, elder:0,elderC:0, gen:0,genC:0},
+    ctrl:{total:0,count:0, urban:0,urbanC:0, rural:0,ruralC:0, elder:0,elderC:0, gen:0,genC:0}
+  };
+
+  households.forEach(hh=>{
+    ['exp','ctrl'].forEach(group=>{
+      const d = damageIndex(hh, hours, group, uptakeRate);
+      const s = sums[group];
+      s.total += d; s.count++;
+      if(hh.rural){ s.rural += d; s.ruralC++; } else { s.urban += d; s.urbanC++; }
+      if(hh.elderly){ s.elder += d; s.elderC++; } else { s.gen += d; s.genC++; }
+    });
+  });
+
+  return {
+    expAvg: sums.exp.total/sums.exp.count,
+    ctrlAvg: sums.ctrl.total/sums.ctrl.count,
+    urbanExp: sums.exp.urban/(sums.exp.urbanC||1),
+    urbanCtrl: sums.ctrl.urban/(sums.ctrl.urbanC||1),
+    ruralExp: sums.exp.rural/(sums.exp.ruralC||1),
+    ruralCtrl: sums.ctrl.rural/(sums.ctrl.ruralC||1),
+    elderExp: sums.exp.elder/(sums.exp.elderC||1),
+    elderCtrl: sums.ctrl.elder/(sums.ctrl.elderC||1),
+    genExp: sums.exp.gen/(sums.exp.genC||1),
+    genCtrl: sums.ctrl.gen/(sums.ctrl.genC||1),
+  };
+}
+
+function avgOf(arr, key){ return arr.reduce((a,r)=>a+r[key],0) / arr.length; }
+
+function runSim(){
+  const n = parseInt($('n').value);
+  const hours = parseInt($('hours').value);
+  const pRural = parseInt($('rural').value)/100;
+  const pElder = parseInt($('elder').value)/100;
+  const uptakeRate = parseInt($('uptake').value)/100;
+  const reps = parseInt($('reps').value);
+
+  let results = [];
+  for(let r=0;r<reps;r++){
+    results.push(runOnce(n, hours, pRural, pElder, uptakeRate));
+  }
+
+  const expAvg = avgOf(results,'expAvg');
+  const ctrlAvg = avgOf(results,'ctrlAvg');
+  const reduction = ((ctrlAvg - expAvg) / ctrlAvg * 100);
+
+  const expVals = results.map(r=>r.expAvg);
+  const ctrlVals = results.map(r=>r.ctrlAvg);
+  const expRange = [Math.min(...expVals), Math.max(...expVals)];
+  const ctrlRange = [Math.min(...ctrlVals), Math.max(...ctrlVals)];
+
+  $('expAvg').textContent = expAvg.toFixed(1);
+  $('ctrlAvg').textContent = ctrlAvg.toFixed(1);
+  $('reduction').textContent = reduction.toFixed(1) + '%';
+
+  renderBars('regionBars', [
+    {name:'도시 · 실험', v: avgOf(results,'urbanExp'), cls:'exp'},
+    {name:'도시 · 통제', v: avgOf(results,'urbanCtrl'), cls:'ctrl'},
+    {name:'농촌 · 실험', v: avgOf(results,'ruralExp'), cls:'exp'},
+    {name:'농촌 · 통제', v: avgOf(results,'ruralCtrl'), cls:'ctrl'},
+  ]);
+
+  renderBars('ageBars', [
+    {name:'고령 · 실험', v: avgOf(results,'elderExp'), cls:'exp'},
+    {name:'고령 · 통제', v: avgOf(results,'elderCtrl'), cls:'ctrl'},
+    {name:'일반 · 실험', v: avgOf(results,'genExp'), cls:'exp'},
+    {name:'일반 · 통제', v: avgOf(results,'genCtrl'), cls:'ctrl'},
+  ]);
+
+  runCount++;
+  const now = new Date().toLocaleString('ko-KR');
+  $('log').innerHTML = `실행 세트 #${runCount} · ${now}<br>`
+    + `가구 수 ${n} × 반복 ${reps}회(총 ${n*reps}건) · 정전 ${hours}시간 · 농촌비율 ${$('rural').value}% · 고령가구비율 ${$('elder').value}%<br>`
+    + `실험집단 범위: ${expRange[0].toFixed(1)}~${expRange[1].toFixed(1)} · 통제집단 범위: ${ctrlRange[0].toFixed(1)}~${ctrlRange[1].toFixed(1)}`;
+}
+
+function renderBars(containerId, items){
+  const el = $(containerId);
+  el.innerHTML = '';
+  items.forEach(it=>{
+    const row = document.createElement('div');
+    row.className = 'bar-row';
+    row.innerHTML = `
+      <div class="name">${it.name}</div>
+      <div class="bar-track"><div class="bar-fill ${it.cls}" style="width:${it.v}%"></div></div>
+      <div class="bar-num">${it.v.toFixed(1)}</div>
+    `;
+    el.appendChild(row);
+  });
+}
+
+runSim();
+</script>
+</body>
+</html>
